@@ -24,11 +24,18 @@ conduit::cas_init() {
 # ------------------------------------------------------------------------------
 # conduit::cas_path
 # Returns the absolute filesystem path for a given SHA-256 digest.
+# The digest (optionally prefixed with "sha256:") must be 64 lowercase hex
+# characters; anything else is rejected so that digests taken from manifests
+# or the command line can never point outside the blob directory.
 # ------------------------------------------------------------------------------
 conduit::cas_path() {
     local digest="$1"
     # Strip any prefix like "sha256:"
     digest="${digest#sha256:}"
+    if [[ ! "${digest}" =~ ^[0-9a-f]{64}$ ]]; then
+        conduit::throw "${ERR_INVALID_ARG}" "invalid CAS digest '${digest}'"
+        return $?
+    fi
     echo "${CONDUIT_BLOB_DIR}/sha256/${digest}"
 }
 
@@ -39,7 +46,7 @@ conduit::cas_path() {
 conduit::cas_has() {
     local digest="$1"
     local path
-    path="$(conduit::cas_path "${digest}")"
+    path="$(conduit::cas_path "${digest}")" || return 1
     [[ -f "${path}" ]]
 }
 
@@ -139,7 +146,7 @@ conduit::cas_put_stream() {
 conduit::cas_get() {
     local digest="$1"
     local path
-    path="$(conduit::cas_path "${digest}")"
+    path="$(conduit::cas_path "${digest}")" || return $?
 
     if [[ ! -f "${path}" ]]; then
         conduit::throw "${ERR_FILE_NOT_FOUND}" "blob '${digest}' not found in CAS store"

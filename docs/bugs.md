@@ -61,3 +61,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: Directories marked with `.wh..wh..opq` were deleting unrelated sibling files in other directories.
 - **Root Cause**: Single-pass find command applied deletions globally across directories instead of scoping each opaque marker to its immediate parent.
 - **Fix**: Separated whiteout processing into two isolated passes: Pass 1 processes `.wh..wh..opq` scoped strictly to the enclosing directory; Pass 2 cleans up `.wh.<name>` individual file deletion markers.
+
+---
+
+### Bug 010: Path Traversal Through CAS Digests
+
+- **Category**: Storage / Security
+- **Reproduction Test**: `tests/regression/test_bug_010_cas_digest_traversal.sh`
+- **Symptom**: `conduit::cas_get "../../../../../../etc/hostname"` printed the host file, and an image manifest whose layer digest contained `../` could make `image_unpack` extract a file from outside the blob store.
+- **Root Cause**: `conduit::cas_path` only stripped the `sha256:` prefix and joined the rest onto `${CONDUIT_BLOB_DIR}/sha256/`.
+- **Fix**: `cas_path` now accepts only 64 lowercase hex characters and throws `ERR_INVALID_ARG` otherwise. `cas_has`, `cas_get` and image layer unpacking stop on that error.
