@@ -9,6 +9,8 @@
 # ------------------------------------------------------------------------------
 # conduit::json_escape
 # Escapes backslashes, double quotes, newlines, tabs, and control characters.
+# JSON (RFC 8259) forbids raw U+0000..U+001F inside strings, so every other
+# control byte is written as \u00XX (\b and \f use their short forms).
 # ------------------------------------------------------------------------------
 conduit::json_escape() {
     local str="$1"
@@ -17,6 +19,19 @@ conduit::json_escape() {
     str="${str//$'\n'/\\n}"
     str="${str//$'\r'/\\r}"
     str="${str//$'\t'/\\t}"
+    local LC_ALL=C
+    if [[ "${str}" == *[$'\x01'-$'\x1f']* ]]; then
+        str="${str//$'\b'/\\b}"
+        str="${str//$'\f'/\\f}"
+        local code hex ch code_esc
+        for (( code = 1; code < 32; code++ )); do
+            printf -v hex '%02x' "${code}"
+            printf -v ch '%b' "\\x${hex}"
+            [[ "${str}" == *"${ch}"* ]] || continue
+            printf -v code_esc '\\u%04x' "${code}"
+            str="${str//"${ch}"/${code_esc}}"
+        done
+    fi
     printf "%s" "${str}"
 }
 
