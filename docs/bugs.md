@@ -61,3 +61,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: Directories marked with `.wh..wh..opq` were deleting unrelated sibling files in other directories.
 - **Root Cause**: Single-pass find command applied deletions globally across directories instead of scoping each opaque marker to its immediate parent.
 - **Fix**: Separated whiteout processing into two isolated passes: Pass 1 processes `.wh..wh..opq` scoped strictly to the enclosing directory; Pass 2 cleans up `.wh.<name>` individual file deletion markers.
+
+---
+
+### Bug 008: Raw Control Characters in Serialized JSON Strings
+
+- **Category**: Parser / Serialization
+- **Reproduction Test**: `tests/regression/test_bug_008_json_escape_control_chars.sh`
+- **Symptom**: Values containing ANSI colour codes, `\b`, `\f` or other control bytes produced JSON that strict parsers reject (`Invalid control character`).
+- **Root Cause**: `conduit::json_escape` only rewrote `\n`, `\r` and `\t`; RFC 8259 forbids every raw byte in U+0000..U+001F inside strings.
+- **Fix**: After the existing replacements, any remaining control byte is written as `\b`, `\f` or `\u00XX`. The extra pass only runs when the string actually contains a control byte.
