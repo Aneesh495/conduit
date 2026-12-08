@@ -185,7 +185,10 @@ for layer in data.get('layers', []):
         [[ -z "${digest}" ]] && continue
         local clean_hash="${digest#sha256:}"
         local blob_file
-        blob_file="$(conduit::cas_path "${clean_hash}")"
+        blob_file="$(conduit::cas_path "${clean_hash}")" || {
+            conduit::throw "${ERR_LAYER_CORRUPTED}" "manifest layer digest '${clean_hash}' is not a valid sha256 digest"
+            return $?
+        }
 
         if [[ ! -f "${blob_file}" ]]; then
             conduit::throw "${ERR_LAYER_CORRUPTED}" "layer blob '${clean_hash}' missing from CAS store"
