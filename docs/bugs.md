@@ -79,3 +79,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: Values containing ANSI colour codes, `\b`, `\f` or other control bytes produced JSON that strict parsers reject (`Invalid control character`).
 - **Root Cause**: `conduit::json_escape` only rewrote `\n`, `\r` and `\t`; RFC 8259 forbids every raw byte in U+0000..U+001F inside strings.
 - **Fix**: After the existing replacements, any remaining control byte is written as `\b`, `\f` or `\u00XX`. The extra pass only runs when the string actually contains a control byte.
+
+### Bug 009: Unvalidated Static IP Requests in IPAM
+
+- **Category**: Networking / IPAM
+- **Reproduction Test**: `tests/regression/test_bug_009_ipam_static_ip_validation.sh`
+- **Symptom**: `conduit::ipam_allocate <net> <id> <ip>` leased the gateway (`10.88.0.1`), the network and broadcast addresses, addresses outside `10.88.0.0/16`, and strings such as `banana`.
+- **Root Cause**: The static path only checked for an existing lease, using an unanchored regex on the raw input (`.` matched any character and `10.88.003.007` did not collide with `10.88.3.7`).
+- **Fix**: `conduit::ipam_validate_static` checks the dotted quad, octet range, subnet and reserved addresses and returns the canonical form. The collision check compares the first lease field exactly with awk.
