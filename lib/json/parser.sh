@@ -29,38 +29,50 @@ conduit::json_get() {
 
     [[ -z "${json_input}" ]] && return 1
 
-    # If python3 or jq is available, use for rapid evaluation
+    # If python3 is available it evaluates the full path. Its answer is final
+    # when the document parses: a missing path returns 1 rather than falling
+    # through to the regex fallback below, which only looks at the last path
+    # component and would happily return a nested key with the same name.
+    # Exit codes: 0 found, 1 path missing, 2 document did not parse.
     if command -v python3 >/dev/null 2>&1; then
+        local py_rc=0
         python3 -c "
-import sys, json
+import sys, json, re
 
 query = sys.argv[1]
 raw = sys.stdin.read()
-if not raw.strip():
-    sys.exit(1)
 try:
     data = json.loads(raw)
 except Exception:
+    sys.exit(2)
+
+curr = data
+try:
+    for p in query.split('.'):
+        m = re.fullmatch(r'([^\[\]]*)((?:\[-?[0-9]+\])*)', p)
+        if m is None:
+            sys.exit(1)
+        key, idxs = m.group(1), re.findall(r'-?[0-9]+', m.group(2))
+        if key:
+            if not isinstance(curr, dict):
+                sys.exit(1)
+            curr = curr[key]
+        for i in idxs:
+            if not isinstance(curr, list):
+                sys.exit(1)
+            curr = curr[int(i)]
+except (KeyError, IndexError):
     sys.exit(1)
 
-parts = query.split('.')
-curr = data
-for p in parts:
-    if '[' in p and p.endswith(']'):
-        k, idx = p[:-1].split('[')
-        if k:
-            curr = curr[k]
-        curr = curr[int(idx)]
-    else:
-        curr = curr[p]
-
-if isinstance(curr, bool):
-    print('true' if curr else 'false')
-elif isinstance(curr, (dict, list)):
+if isinstance(curr, (dict, list, bool)) or curr is None:
     print(json.dumps(curr))
 else:
     print(curr)
-" "${query_path}" <<< "${json_input}" 2>/dev/null && return 0
+" "${query_path}" <<< "${json_input}" 2>/dev/null || py_rc=$?
+        case "${py_rc}" in
+            0) return 0 ;;
+            1) return 1 ;;
+        esac
     fi
 
     # Pure Bash extraction fallback for key paths
@@ -109,7 +121,7 @@ try:
     arr = json.loads(raw)
     if isinstance(arr, list):
         for item in arr:
-            if isinstance(item, (dict, list)):
+            if isinstance(item, (dict, list, bool)) or item is None:
                 print(json.dumps(item))
             else:
                 print(item)
