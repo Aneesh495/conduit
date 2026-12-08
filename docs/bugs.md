@@ -87,3 +87,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `conduit::ipam_allocate <net> <id> <ip>` leased the gateway (`10.88.0.1`), the network and broadcast addresses, addresses outside `10.88.0.0/16`, and strings such as `banana`.
 - **Root Cause**: The static path only checked for an existing lease, using an unanchored regex on the raw input (`.` matched any character and `10.88.003.007` did not collide with `10.88.3.7`).
 - **Fix**: `conduit::ipam_validate_static` checks the dotted quad, octet range, subnet and reserved addresses and returns the canonical form. The collision check compares the first lease field exactly with awk.
+
+### Bug 010: Path Traversal Through CAS Digests
+
+- **Category**: Storage / Security
+- **Reproduction Test**: `tests/regression/test_bug_010_cas_digest_traversal.sh`
+- **Symptom**: `conduit::cas_get "../../../../../../etc/hostname"` printed the host file, and an image manifest whose layer digest contained `../` could make `image_unpack` extract a file from outside the blob store.
+- **Root Cause**: `conduit::cas_path` only stripped the `sha256:` prefix and joined the rest onto `${CONDUIT_BLOB_DIR}/sha256/`.
+- **Fix**: `cas_path` now accepts only 64 lowercase hex characters and throws `ERR_INVALID_ARG` otherwise. `cas_has`, `cas_get` and image layer unpacking stop on that error.
