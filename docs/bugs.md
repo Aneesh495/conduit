@@ -61,3 +61,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: Directories marked with `.wh..wh..opq` were deleting unrelated sibling files in other directories.
 - **Root Cause**: Single-pass find command applied deletions globally across directories instead of scoping each opaque marker to its immediate parent.
 - **Fix**: Separated whiteout processing into two isolated passes: Pass 1 processes `.wh..wh..opq` scoped strictly to the enclosing directory; Pass 2 cleans up `.wh.<name>` individual file deletion markers.
+
+---
+
+### Bug 011: Port Binding Parser Accepted Octal, Overflowing and Unknown-Protocol Specs
+
+- **Category**: Networking / CLI parsing
+- **Reproduction Test**: `tests/regression/test_bug_011_port_binding_parse.sh`
+- **Symptom**: `-p 08:80` printed `value too great for base` and still returned success with host port `08`; `18446744073709551696:80` wrapped round in bash arithmetic and passed the range check; `8080:80/sctpx` was accepted.
+- **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
+- **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.
