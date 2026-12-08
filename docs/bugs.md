@@ -95,3 +95,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `conduit::cas_get "../../../../../../etc/hostname"` printed the host file, and an image manifest whose layer digest contained `../` could make `image_unpack` extract a file from outside the blob store.
 - **Root Cause**: `conduit::cas_path` only stripped the `sha256:` prefix and joined the rest onto `${CONDUIT_BLOB_DIR}/sha256/`.
 - **Fix**: `cas_path` now accepts only 64 lowercase hex characters and throws `ERR_INVALID_ARG` otherwise. `cas_has`, `cas_get` and image layer unpacking stop on that error.
+
+### Bug 011: Port Binding Parser Accepted Octal, Overflowing and Unknown-Protocol Specs
+
+- **Category**: Networking / CLI parsing
+- **Reproduction Test**: `tests/regression/test_bug_011_port_binding_parse.sh`
+- **Symptom**: `-p 08:80` printed `value too great for base` and still returned success with host port `08`; `18446744073709551696:80` wrapped round in bash arithmetic and passed the range check; `8080:80/sctpx` was accepted.
+- **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
+- **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.

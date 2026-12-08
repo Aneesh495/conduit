@@ -178,8 +178,12 @@ conduit::parse_port_binding() {
 
     # Extract protocol if specified
     if [[ "${spec}" =~ /([a-zA-Z0-9]+)$ ]]; then
-        proto="${BASH_REMATCH[1]}"
+        proto="$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')"
         spec="${spec%/*}"
+    fi
+    if [[ "${proto}" != "tcp" && "${proto}" != "udp" ]]; then
+        echo "conduit: error: unsupported protocol '${proto}' in '$1' (expected tcp or udp)" >&2
+        return 1
     fi
 
     local host_ip="0.0.0.0"
@@ -213,6 +217,15 @@ conduit::parse_port_binding() {
         echo "conduit: error: ports must be unsigned integers in '${spec}'" >&2
         return 1
     fi
+
+    # More than five digits can never be a valid port and could overflow bash
+    # arithmetic; force base 10 so leading zeros are not read as octal.
+    if (( ${#host_port} > 5 || ${#container_port} > 5 )); then
+        echo "conduit: error: port numbers out of valid range (1-65535) in '${spec}'" >&2
+        return 1
+    fi
+    host_port=$(( 10#${host_port} ))
+    container_port=$(( 10#${container_port} ))
 
     if (( host_port > 65535 || container_port > 65535 || container_port == 0 )); then
         echo "conduit: error: port numbers out of valid range (1-65535) in '${spec}'" >&2
