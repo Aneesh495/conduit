@@ -61,3 +61,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: Directories marked with `.wh..wh..opq` were deleting unrelated sibling files in other directories.
 - **Root Cause**: Single-pass find command applied deletions globally across directories instead of scoping each opaque marker to its immediate parent.
 - **Fix**: Separated whiteout processing into two isolated passes: Pass 1 processes `.wh..wh..opq` scoped strictly to the enclosing directory; Pass 2 cleans up `.wh.<name>` individual file deletion markers.
+
+---
+
+### Bug 009: Unvalidated Static IP Requests in IPAM
+
+- **Category**: Networking / IPAM
+- **Reproduction Test**: `tests/regression/test_bug_009_ipam_static_ip_validation.sh`
+- **Symptom**: `conduit::ipam_allocate <net> <id> <ip>` leased the gateway (`10.88.0.1`), the network and broadcast addresses, addresses outside `10.88.0.0/16`, and strings such as `banana`.
+- **Root Cause**: The static path only checked for an existing lease, using an unanchored regex on the raw input (`.` matched any character and `10.88.003.007` did not collide with `10.88.3.7`).
+- **Fix**: `conduit::ipam_validate_static` checks the dotted quad, octet range, subnet and reserved addresses and returns the canonical form. The collision check compares the first lease field exactly with awk.
