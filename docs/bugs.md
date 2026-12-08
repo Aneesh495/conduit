@@ -61,3 +61,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: Directories marked with `.wh..wh..opq` were deleting unrelated sibling files in other directories.
 - **Root Cause**: Single-pass find command applied deletions globally across directories instead of scoping each opaque marker to its immediate parent.
 - **Fix**: Separated whiteout processing into two isolated passes: Pass 1 processes `.wh..wh..opq` scoped strictly to the enclosing directory; Pass 2 cleans up `.wh.<name>` individual file deletion markers.
+
+---
+
+### Bug 007: json_get Returned Nested Keys for Missing Paths
+
+- **Category**: Parser / Serialization
+- **Reproduction Test**: `tests/regression/test_bug_007_json_get_missing_path.sh`
+- **Symptom**: `json_get "name"` on `{"meta": {"name": "web"}}` printed `web` and succeeded, so `json_require_keys` accepted documents that lacked a required top-level key. `null` values came back as `None`, and paths with chained indexes such as `ports[0][1]` failed.
+- **Root Cause**: Any exception in the python3 evaluator (a missing key included) fell through to the regex fallback, which only matches the last path component anywhere in the document. Values were printed with Python's `print`.
+- **Fix**: The python3 evaluator now exits 0 (found), 1 (missing) or 2 (document did not parse); only exit 2 reaches the regex fallback. Index chains are parsed explicitly, and `null`/`true`/`false` are printed in JSON form (also in `json_get_array_elements`).
