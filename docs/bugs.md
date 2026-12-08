@@ -64,6 +64,38 @@ This document catalogs non-trivial system bugs discovered during the development
 
 ---
 
+### Bug 007: json_get Returned Nested Keys for Missing Paths
+
+- **Category**: Parser / Serialization
+- **Reproduction Test**: `tests/regression/test_bug_007_json_get_missing_path.sh`
+- **Symptom**: `json_get "name"` on `{"meta": {"name": "web"}}` printed `web` and succeeded, so `json_require_keys` accepted documents that lacked a required top-level key. `null` values came back as `None`, and paths with chained indexes such as `ports[0][1]` failed.
+- **Root Cause**: Any exception in the python3 evaluator (a missing key included) fell through to the regex fallback, which only matches the last path component anywhere in the document. Values were printed with Python's `print`.
+- **Fix**: The python3 evaluator now exits 0 (found), 1 (missing) or 2 (document did not parse); only exit 2 reaches the regex fallback. Index chains are parsed explicitly, and `null`/`true`/`false` are printed in JSON form (also in `json_get_array_elements`).
+
+### Bug 008: Raw Control Characters in Serialized JSON Strings
+
+- **Category**: Parser / Serialization
+- **Reproduction Test**: `tests/regression/test_bug_008_json_escape_control_chars.sh`
+- **Symptom**: Values containing ANSI colour codes, `\b`, `\f` or other control bytes produced JSON that strict parsers reject (`Invalid control character`).
+- **Root Cause**: `conduit::json_escape` only rewrote `\n`, `\r` and `\t`; RFC 8259 forbids every raw byte in U+0000..U+001F inside strings.
+- **Fix**: After the existing replacements, any remaining control byte is written as `\b`, `\f` or `\u00XX`. The extra pass only runs when the string actually contains a control byte.
+
+### Bug 009: Unvalidated Static IP Requests in IPAM
+
+- **Category**: Networking / IPAM
+- **Reproduction Test**: `tests/regression/test_bug_009_ipam_static_ip_validation.sh`
+- **Symptom**: `conduit::ipam_allocate <net> <id> <ip>` leased the gateway (`10.88.0.1`), the network and broadcast addresses, addresses outside `10.88.0.0/16`, and strings such as `banana`.
+- **Root Cause**: The static path only checked for an existing lease, using an unanchored regex on the raw input (`.` matched any character and `10.88.003.007` did not collide with `10.88.3.7`).
+- **Fix**: `conduit::ipam_validate_static` checks the dotted quad, octet range, subnet and reserved addresses and returns the canonical form. The collision check compares the first lease field exactly with awk.
+
+### Bug 010: Path Traversal Through CAS Digests
+
+- **Category**: Storage / Security
+- **Reproduction Test**: `tests/regression/test_bug_010_cas_digest_traversal.sh`
+- **Symptom**: `conduit::cas_get "../../../../../../etc/hostname"` printed the host file, and an image manifest whose layer digest contained `../` could make `image_unpack` extract a file from outside the blob store.
+- **Root Cause**: `conduit::cas_path` only stripped the `sha256:` prefix and joined the rest onto `${CONDUIT_BLOB_DIR}/sha256/`.
+- **Fix**: `cas_path` now accepts only 64 lowercase hex characters and throws `ERR_INVALID_ARG` otherwise. `cas_has`, `cas_get` and image layer unpacking stop on that error.
+
 ### Bug 011: Port Binding Parser Accepted Octal, Overflowing and Unknown-Protocol Specs
 
 - **Category**: Networking / CLI parsing

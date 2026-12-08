@@ -41,6 +41,39 @@ EOF
 }
 
 # ------------------------------------------------------------------------------
+# conduit::ipam_validate_static
+# Checks that a requested static address is a usable host in the default
+# subnet: a dotted quad with octets 0-255 inside 10.88.0.0/16, and not the
+# network, gateway or broadcast address.
+# ------------------------------------------------------------------------------
+conduit::ipam_validate_static() {
+    local ip="$1"
+    local -a octets
+    if [[ ! "${ip}" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+        conduit::throw "${ERR_INVALID_ARG}" "Static IP '${ip}' is not a valid IPv4 address"
+        return $?
+    fi
+    IFS=. read -r -a octets <<< "${ip}"
+    local o
+    for o in "${octets[@]}"; do
+        if (( 10#${o} > 255 )); then
+            conduit::throw "${ERR_INVALID_ARG}" "Static IP '${ip}' is not a valid IPv4 address"
+            return $?
+        fi
+    done
+    if (( 10#${octets[0]} != 10 || 10#${octets[1]} != 88 )); then
+        conduit::throw "${ERR_INVALID_ARG}" "Static IP '${ip}' is outside subnet ${CONDUIT_DEFAULT_SUBNET}"
+        return $?
+    fi
+    local canonical="10.88.$(( 10#${octets[2]} )).$(( 10#${octets[3]} ))"
+    if [[ "${canonical}" == "10.88.0.0" || "${canonical}" == "10.88.255.255" || "${canonical}" == "${CONDUIT_DEFAULT_GATEWAY}" ]]; then
+        conduit::throw "${ERR_INVALID_ARG}" "Static IP '${ip}' is reserved (network, gateway or broadcast)"
+        return $?
+    fi
+    printf '%s\n' "${canonical}"
+}
+
+# ------------------------------------------------------------------------------
 # conduit::ipam_allocate
 # Allocates next available IP in subnet or verifies requested static IP.
 # Arguments:
@@ -60,7 +93,8 @@ conduit::ipam_allocate() {
 
     # If static IP requested, check if already leased
     if [[ -n "${requested_ip}" ]]; then
-        if grep -q "^${requested_ip} " "${leases_file}" 2>/dev/null; then
+        requested_ip="$(conduit::ipam_validate_static "${requested_ip}")" || return $?
+        if awk -v ip="${requested_ip}" '$1 == ip { found = 1 } END { exit !found }' "${leases_file}" 2>/dev/null; then
             conduit::throw "${ERR_NETWORK_COLLISION}" "IP address '${requested_ip}' is already allocated"
             return $?
         fi
