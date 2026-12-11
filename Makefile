@@ -2,6 +2,7 @@ CC ?= clang
 CFLAGS ?= -O3 -Wall -Wextra -Wpedantic -std=c11 -D_GNU_SOURCE
 PREFIX ?= /usr/local
 BINDIR = $(PREFIX)/bin
+LIBDIR = $(PREFIX)/lib/conduit
 
 SHIM_SRC = src/pty_bridge.c src/ns_isolate.c src/cgroup_ctrl.c
 SHIM_BIN = bin/conduit-shim
@@ -44,7 +45,8 @@ clean:
 	@echo "==> Cleaned build and runtime artifacts."
 
 install: build
-	@mkdir -p $(DESTDIR)$(BINDIR)
-	@cp -f bin/conduit $(DESTDIR)$(BINDIR)/conduit
-	@if [ -f $(SHIM_BIN) ]; then cp -f $(SHIM_BIN) $(DESTDIR)$(BINDIR)/conduit-shim; fi
+	@mkdir -p "$(DESTDIR)$(BINDIR)" "$(DESTDIR)$(LIBDIR)"
+	@cp -R lib/. "$(DESTDIR)$(LIBDIR)/"
+	@cp -f bin/conduit "$(DESTDIR)$(BINDIR)/conduit"
+	@if [ -f $(SHIM_BIN) ]; then cp -f $(SHIM_BIN) "$(DESTDIR)$(BINDIR)/conduit-shim"; fi
 	@echo "==> Installed conduit to $(DESTDIR)$(BINDIR)"

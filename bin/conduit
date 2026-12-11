@@ -12,13 +12,16 @@ set -o pipefail
 _SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export CONDUIT_ROOT="$(cd "${_SELF_DIR}/.." && pwd)"
 export CONDUIT_LIB="${CONDUIT_ROOT}/lib"
+if [[ -f "${CONDUIT_LIB}/conduit/conduit.sh" ]]; then
+    CONDUIT_LIB="${CONDUIT_LIB}/conduit"
+fi
 
 # Load master runtime bootstrap
 # shellcheck source=lib/conduit.sh
-source "${CONDUIT_LIB}/conduit.sh"
+source "${CONDUIT_LIB}/conduit.sh" || exit 1
 
 # Load CLI dispatcher
-conduit::import "cli/commands"
+conduit::import "cli/commands" || exit 1
 
 print_usage() {
     cat <<EOF
