@@ -203,7 +203,13 @@ conduit::cmd_run() {
     # Setup port forwarding proxies if detached
     local p
     for p in "${ports[@]}"; do
-        read -r h_ip h_port c_port proto < <(conduit::parse_port_binding "${p}")
+        # Read the parser directly so a rejected spec stops the run instead of
+        # being dropped by a process substitution.
+        local port_fields
+        if ! port_fields="$(conduit::parse_port_binding "${p}")"; then
+            return 1
+        fi
+        read -r h_ip h_port c_port proto <<< "${port_fields}"
         if [[ "${h_port}" == "0" ]]; then
             h_port="$(conduit::port_allocate_ephemeral)"
         fi
