@@ -39,12 +39,13 @@ conduit::port_is_in_use() {
 # ------------------------------------------------------------------------------
 # conduit::port_allocate_ephemeral
 # Finds and returns an available host TCP port in the ephemeral range (49152-65535).
+# The range holds 16384 ports, so the offset is RANDOM % 16384 (16383 could never pick 65535).
 # ------------------------------------------------------------------------------
 conduit::port_allocate_ephemeral() {
     local candidate
     local i
     for (( i = 0; i < 50; i++ )); do
-        candidate=$(( 49152 + (RANDOM % 16383) ))
+        candidate=$(( 49152 + (RANDOM % 16384) ))
         if ! conduit::port_is_in_use "${candidate}"; then
             echo "${candidate}"
             return 0
