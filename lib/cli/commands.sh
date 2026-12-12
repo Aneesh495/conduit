@@ -199,8 +199,15 @@ conduit::cmd_run() {
         # before creating it, so "../" components or a symlinked directory in the
         # image cannot place the mount outside the container rootfs.
         local rootfs_real target_real
-        rootfs_real="$(realpath -m -- "${rootfs}")"
-        target_real="$(realpath -m -- "${target_mnt}")"
+        # python3 rather than realpath: macOS realpath has no -m, so the check
+        # rejected every mount there. os.path.realpath resolves the existing
+        # prefix (symlinks included) and normalizes the rest on both systems.
+        rootfs_real="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${rootfs}")"
+        target_real="$(python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "${target_mnt}")"
+        if [[ -z "${rootfs_real}" || -z "${target_real}" ]]; then
+            echo "conduit: error: could not resolve volume destination '${v_dst}'" >&2
+            return 1
+        fi
         if [[ "${target_real}" != "${rootfs_real}"/* ]]; then
             echo "conduit: error: volume destination '${v_dst}' resolves outside the container rootfs" >&2
             return 1
