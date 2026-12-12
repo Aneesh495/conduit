@@ -103,3 +103,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `-p 08:80` printed `value too great for base` and still returned success with host port `08`; `18446744073709551696:80` wrapped round in bash arithmetic and passed the range check; `8080:80/sctpx` was accepted.
 - **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
 - **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.
+
+### Bug 016: Ephemeral Port Allocation Never Picked 65535
+
+- **Category**: Networking
+- **Reproduction Test**: `tests/regression/test_bug_016_ephemeral_port_upper_bound.sh`
+- **Symptom**: With `-p 0:80`, the allocator drew host ports from 49152 to 65534 and never chose 65535, although the documented range is 49152-65535.
+- **Root Cause**: The candidate was `49152 + (RANDOM % 16383)`. The inclusive range holds 16384 ports, so the largest offset was 16382.
+- **Fix**: The offset is `RANDOM % 16384`.
