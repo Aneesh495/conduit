@@ -125,3 +125,10 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `conduit run -d -v /srv/data:/data:ro image` mounted the volume writable. Writing `/data/marker.txt` inside the container changed `/srv/data/marker.txt` on the host.
 - **Root Cause**: `parse_mount_spec` reported the `ro` option, but `cmd_run` never used it and always populated the mount point with `cp -al`, which hardlinks the host files, so both paths share one inode.
 - **Fix**: For a read-only mount the source is copied instead of hardlinked, and write permission is removed from the copy (`chmod -R -h a-w`). Writable mounts keep the hardlink behaviour. A failed copy stops the run.
+### Bug 015: Invalid Port Specs and Host IPs Were Silently Ignored
+
+- **Category**: Networking / CLI parsing
+- **Reproduction Test**: `tests/regression/test_bug_015_port_host_ip_validation.sh`
+- **Symptom**: `conduit run -d -p notaport image` and `conduit run -d -p abc:18081:80 image` exited 0. The invalid port published nothing, and the invalid host IP left the proxy failing to bind in the background.
+- **Root Cause**: `cmd_run` read `parse_port_binding` through a process substitution, which discards its exit status, and the three-part form never validated the host IP.
+- **Fix**: `cmd_run` calls `parse_port_binding` directly and stops when it fails. `conduit::is_ipv4` checks the host IP is a dotted quad with octets 0-255, and the parser rejects anything else.
