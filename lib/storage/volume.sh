@@ -105,13 +105,25 @@ conduit::parse_mount_spec() {
         opts="${rest##*:}"
         [[ "${opts}" == *"ro"* ]] && ro="true"
     else
-        conduit::throw "${ERR_INVALID_ARG}" "invalid volume specification '${spec}'"
-        return $?
+        echo "conduit: error: invalid volume specification '${spec}' (expected source:destination[:options])" >&2
+        return 1
+    fi
+
+    # An empty source used to reach 'cp -a /.'; the whole host root was copied
+    # into the container rootfs. An empty destination names no mount point.
+    if [[ -z "${src}" || -z "${dst}" ]]; then
+        echo "conduit: error: invalid volume specification '${spec}': source and destination must both be nonempty" >&2
+        return 1
     fi
 
     # Check if src is an absolute host path or a named volume
     if [[ "${src}" == /* ]]; then
-        # Host bind mount
+        # Host bind mount: the source has to be an existing directory, otherwise
+        # the copy below fails silently and the container starts without the mount.
+        if [[ ! -d "${src}" ]]; then
+            echo "conduit: error: volume source '${src}' is not an existing directory" >&2
+            return 1
+        fi
         echo "${src} ${dst} ${ro}"
     else
         # Named volume: ensure it exists
