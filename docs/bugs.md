@@ -104,6 +104,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
 - **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.
 
+### Bug 012: Invalid Volume Specs Copied the Host Root Into the Container
+
+- **Category**: Storage / CLI parsing
+- **Reproduction Test**: `tests/regression/test_bug_012_mount_spec_validation.sh`
+- **Symptom**: `conduit run -d -v ':/data' image` exited 0, and the container rootfs filled with a copy of the host filesystem (including `/proc`). `-v /srv/data:` was accepted with an empty destination, and a bind source that did not exist or was a regular file was skipped without an error.
+- **Root Cause**: `cmd_run` read `parse_mount_spec` through a process substitution, which discards its exit status, so a rejected spec left the source and destination empty. `cp -al "/." ...` then `cp -a "/." ...` treated the empty source as `/`. The parser also accepted empty destinations and never checked that a bind source exists.
+- **Fix**: `cmd_run` calls `parse_mount_spec` directly and stops when it fails. The parser rejects empty sources and destinations and bind sources that are not existing directories, and prints the reason on stderr.
 ### Bug 013: Volume Destinations Could Escape the Container Rootfs
 
 - **Category**: Storage / Security
