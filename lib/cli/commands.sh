@@ -195,6 +195,16 @@ conduit::cmd_run() {
     for v in "${volumes[@]}"; do
         read -r v_src v_dst v_ro < <(conduit::parse_mount_spec "${v}")
         local target_mnt="${rootfs}/${v_dst#/}"
+        # Resolve the destination (following any symlinks the image contains)
+        # before creating it, so "../" components or a symlinked directory in the
+        # image cannot place the mount outside the container rootfs.
+        local rootfs_real target_real
+        rootfs_real="$(realpath -m -- "${rootfs}")"
+        target_real="$(realpath -m -- "${target_mnt}")"
+        if [[ "${target_real}" != "${rootfs_real}"/* ]]; then
+            echo "conduit: error: volume destination '${v_dst}' resolves outside the container rootfs" >&2
+            return 1
+        fi
         mkdir -p "${target_mnt}"
         # Hardlink or bind mount directory
         cp -al "${v_src}/." "${target_mnt}/" 2>/dev/null || cp -a "${v_src}/." "${target_mnt}/" 2>/dev/null || true

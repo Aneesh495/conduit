@@ -103,3 +103,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `-p 08:80` printed `value too great for base` and still returned success with host port `08`; `18446744073709551696:80` wrapped round in bash arithmetic and passed the range check; `8080:80/sctpx` was accepted.
 - **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
 - **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.
+
+### Bug 013: Volume Destinations Could Escape the Container Rootfs
+
+- **Category**: Storage / Security
+- **Reproduction Test**: `tests/regression/test_bug_013_mount_destination_containment.sh`
+- **Symptom**: `conduit run -d -v /srv/data:../../../../outside image` exited 0 and copied the volume contents into a directory outside the container. A destination that went through a symlink stored in the image and pointing outside the rootfs did the same.
+- **Root Cause**: `cmd_run` built the mount point as `${rootfs}/${v_dst#/}` and passed it straight to `mkdir -p` and `cp`, without resolving `..` components or symlinks.
+- **Fix**: Before the mount point is created, the rootfs and the destination are resolved with `realpath -m`, which follows existing symlinks. The run stops with an error unless the resolved destination is inside the resolved rootfs. Destinations with `..` that stay inside the rootfs still work.
