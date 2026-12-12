@@ -219,8 +219,27 @@ conduit::cmd_run() {
             return 1
         fi
         mkdir -p "${target_mnt}"
-        # Hardlink or bind mount directory
-        cp -al "${v_src}/." "${target_mnt}/" 2>/dev/null || cp -a "${v_src}/." "${target_mnt}/" 2>/dev/null || true
+        if [[ "${v_ro}" == "true" ]]; then
+            # A read-only mount must not share inodes with the host source:
+            # hardlinks let writes inside the container change the host files.
+            # Copy the contents and drop write permission on the copy.
+            if ! cp -a --no-preserve=ownership "${v_src}/." "${target_mnt}/" 2>/dev/null \
+                && ! cp -a "${v_src}/." "${target_mnt}/"; then
+                echo "conduit: error: failed to copy read-only volume '${v_src}'" >&2
+                return 1
+            fi
+            # Drop write permission on the copy and on the mount point itself.
+            # chmod -R -h behaved differently on the macOS CI runner,
+            # so walk with find, which does not follow symlinks, and skip links
+            # so a link in the volume cannot change permissions on its target.
+            if ! chmod a-w "${target_mnt}" || ! find "${target_mnt}" ! -type l -exec chmod a-w {} +; then
+                echo "conduit: error: failed to make read-only volume '${v_src}' read-only" >&2
+                return 1
+            fi
+        else
+            # Hardlink or bind mount directory
+            cp -al "${v_src}/." "${target_mnt}/" 2>/dev/null || cp -a "${v_src}/." "${target_mnt}/" 2>/dev/null || true
+        fi
     done
 
     # Setup port forwarding proxies if detached
