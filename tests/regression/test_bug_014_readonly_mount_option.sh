@@ -33,7 +33,9 @@ run_tests() {
     local ro_copy
     ro_copy="$(ls -d "${CONDUIT_CONTAINERS_DIR}"/*/rootfs/rodata 2>/dev/null | head -1)"
     assert_true "grep -qs payload '${ro_copy}/marker.txt'" "read-only mount still copies the source contents"
-    assert_eq "$(stat -c %h "${TEST_TMP_DIR}/hostvol/marker.txt")" "1" "read-only mount does not hardlink the host file"
+    local links
+    links="$(stat -c %h "${TEST_TMP_DIR}/hostvol/marker.txt" 2>/dev/null || stat -f %l "${TEST_TMP_DIR}/hostvol/marker.txt")"
+    assert_eq "${links}" "1" "read-only mount does not hardlink the host file"
     assert_false "bash -c 'echo changed > \"${ro_copy}/marker.txt\"' 2>/dev/null" "file under a read-only mount is not writable"
     assert_false "touch '${ro_copy}/sub/new.txt' 2>/dev/null" "directory under a read-only mount does not accept new files"
     assert_eq "$(cat "${TEST_TMP_DIR}/hostvol/marker.txt")" "payload" "host file is unchanged"
