@@ -132,3 +132,10 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `conduit run -d -p notaport image` and `conduit run -d -p abc:18081:80 image` exited 0. The invalid port published nothing, and the invalid host IP left the proxy failing to bind in the background.
 - **Root Cause**: `cmd_run` read `parse_port_binding` through a process substitution, which discards its exit status, and the three-part form never validated the host IP.
 - **Fix**: `cmd_run` calls `parse_port_binding` directly and stops when it fails. `conduit::is_ipv4` checks the host IP is a dotted quad with octets 0-255, and the parser rejects anything else.
+### Bug 016: Ephemeral Port Allocation Never Picked 65535
+
+- **Category**: Networking
+- **Reproduction Test**: `tests/regression/test_bug_016_ephemeral_port_upper_bound.sh`
+- **Symptom**: With `-p 0:80`, the allocator drew host ports from 49152 to 65534 and never chose 65535, although the documented range is 49152-65535.
+- **Root Cause**: The candidate was `49152 + (RANDOM % 16383)`. The inclusive range holds 16384 ports, so the largest offset was 16382.
+- **Fix**: The offset is `RANDOM % 16384`.
