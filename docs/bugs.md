@@ -118,6 +118,13 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `conduit run -d -v /srv/data:../../../../outside image` exited 0 and copied the volume contents into a directory outside the container. A destination that went through a symlink stored in the image and pointing outside the rootfs did the same.
 - **Root Cause**: `cmd_run` built the mount point as `${rootfs}/${v_dst#/}` and passed it straight to `mkdir -p` and `cp`, without resolving `..` components or symlinks.
 - **Fix**: Before the mount point is created, the rootfs and the destination are resolved with `realpath -m`, which follows existing symlinks. The run stops with an error unless the resolved destination is inside the resolved rootfs. Destinations with `..` that stay inside the rootfs still work.
+### Bug 014: The Read-Only Mount Option Was Ignored
+
+- **Category**: Storage
+- **Reproduction Test**: `tests/regression/test_bug_014_readonly_mount_option.sh`
+- **Symptom**: `conduit run -d -v /srv/data:/data:ro image` mounted the volume writable. Writing `/data/marker.txt` inside the container changed `/srv/data/marker.txt` on the host.
+- **Root Cause**: `parse_mount_spec` reported the `ro` option, but `cmd_run` never used it and always populated the mount point with `cp -al`, which hardlinks the host files, so both paths share one inode.
+- **Fix**: For a read-only mount the source is copied instead of hardlinked, and write permission is removed from the copy (`chmod -R -h a-w`). Writable mounts keep the hardlink behaviour. A failed copy stops the run.
 ### Bug 016: Ephemeral Port Allocation Never Picked 65535
 
 - **Category**: Networking
