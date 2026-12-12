@@ -196,8 +196,20 @@ conduit::cmd_run() {
         read -r v_src v_dst v_ro < <(conduit::parse_mount_spec "${v}")
         local target_mnt="${rootfs}/${v_dst#/}"
         mkdir -p "${target_mnt}"
-        # Hardlink or bind mount directory
-        cp -al "${v_src}/." "${target_mnt}/" 2>/dev/null || cp -a "${v_src}/." "${target_mnt}/" 2>/dev/null || true
+        if [[ "${v_ro}" == "true" ]]; then
+            # A read-only mount must not share inodes with the host source:
+            # hardlinks let writes inside the container change the host files.
+            # Copy the contents and drop write permission on the copy.
+            if ! cp -a --no-preserve=ownership "${v_src}/." "${target_mnt}/" 2>/dev/null \
+                && ! cp -a "${v_src}/." "${target_mnt}/"; then
+                echo "conduit: error: failed to copy read-only volume '${v_src}'" >&2
+                return 1
+            fi
+            chmod -R -h a-w "${target_mnt}"
+        else
+            # Hardlink or bind mount directory
+            cp -al "${v_src}/." "${target_mnt}/" 2>/dev/null || cp -a "${v_src}/." "${target_mnt}/" 2>/dev/null || true
+        fi
     done
 
     # Setup port forwarding proxies if detached
