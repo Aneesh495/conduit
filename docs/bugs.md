@@ -111,3 +111,10 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `conduit run -d -v ':/data' image` exited 0, and the container rootfs filled with a copy of the host filesystem (including `/proc`). `-v /srv/data:` was accepted with an empty destination, and a bind source that did not exist or was a regular file was skipped without an error.
 - **Root Cause**: `cmd_run` read `parse_mount_spec` through a process substitution, which discards its exit status, so a rejected spec left the source and destination empty. `cp -al "/." ...` then `cp -a "/." ...` treated the empty source as `/`. The parser also accepted empty destinations and never checked that a bind source exists.
 - **Fix**: `cmd_run` calls `parse_mount_spec` directly and stops when it fails. The parser rejects empty sources and destinations and bind sources that are not existing directories, and prints the reason on stderr.
+### Bug 013: Volume Destinations Could Escape the Container Rootfs
+
+- **Category**: Storage / Security
+- **Reproduction Test**: `tests/regression/test_bug_013_mount_destination_containment.sh`
+- **Symptom**: `conduit run -d -v /srv/data:../../../../outside image` exited 0 and copied the volume contents into a directory outside the container. A destination that went through a symlink stored in the image and pointing outside the rootfs did the same.
+- **Root Cause**: `cmd_run` built the mount point as `${rootfs}/${v_dst#/}` and passed it straight to `mkdir -p` and `cp`, without resolving `..` components or symlinks.
+- **Fix**: Before the mount point is created, the rootfs and the destination are resolved with `realpath -m`, which follows existing symlinks. The run stops with an error unless the resolved destination is inside the resolved rootfs. Destinations with `..` that stay inside the rootfs still work.
