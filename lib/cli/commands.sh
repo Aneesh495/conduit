@@ -205,7 +205,14 @@ conduit::cmd_run() {
                 echo "conduit: error: failed to copy read-only volume '${v_src}'" >&2
                 return 1
             fi
-            chmod -R -h a-w "${target_mnt}"
+            # Drop write permission on the copy and on the mount point itself.
+            # chmod -R -h behaved differently on the macOS CI runner,
+            # so walk with find, which does not follow symlinks, and skip links
+            # so a link in the volume cannot change permissions on its target.
+            if ! chmod a-w "${target_mnt}" || ! find "${target_mnt}" ! -type l -exec chmod a-w {} +; then
+                echo "conduit: error: failed to make read-only volume '${v_src}' read-only" >&2
+                return 1
+            fi
         else
             # Hardlink or bind mount directory
             cp -al "${v_src}/." "${target_mnt}/" 2>/dev/null || cp -a "${v_src}/." "${target_mnt}/" 2>/dev/null || true
