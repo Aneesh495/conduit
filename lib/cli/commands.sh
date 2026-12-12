@@ -193,7 +193,13 @@ conduit::cmd_run() {
     # Setup volumes
     local v
     for v in "${volumes[@]}"; do
-        read -r v_src v_dst v_ro < <(conduit::parse_mount_spec "${v}")
+        # parse_mount_spec runs in this shell (not a process substitution) so a
+        # rejected spec stops the run instead of being ignored.
+        local mount_fields
+        if ! mount_fields="$(conduit::parse_mount_spec "${v}")"; then
+            return 1
+        fi
+        read -r v_src v_dst v_ro <<< "${mount_fields}"
         local target_mnt="${rootfs}/${v_dst#/}"
         # Resolve the destination (following any symlinks the image contains)
         # before creating it, so "../" components or a symlinked directory in the
