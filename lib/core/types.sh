@@ -168,6 +168,22 @@ conduit::parse_duration_seconds() {
 }
 
 # ------------------------------------------------------------------------------
+# conduit::is_ipv4
+# Returns 0 if $1 is a dotted-quad IPv4 address with octets 0-255.
+# ------------------------------------------------------------------------------
+conduit::is_ipv4() {
+    local ip="$1"
+    [[ "${ip}" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]] || return 1
+    local o
+    local -a octets
+    IFS=. read -r -a octets <<< "${ip}"
+    for o in "${octets[@]}"; do
+        (( 10#${o} <= 255 )) || return 1
+    done
+    return 0
+}
+
+# ------------------------------------------------------------------------------
 # Port Binding Parser
 # Formats: "8080:80", "127.0.0.1:8080:80", "8080:80/tcp", "53:53/udp"
 # Output on stdout: HOST_IP HOST_PORT CONTAINER_PORT PROTOCOL
@@ -208,6 +224,12 @@ conduit::parse_port_binding() {
         local rest="${spec#*:}"
         host_port="${rest%%:*}"
         container_port="${rest##*:}"
+        # An invalid host IP was passed to the proxy, whose bind failed in the
+        # background, so 'run' reported success with nothing listening.
+        if ! conduit::is_ipv4 "${host_ip}"; then
+            echo "conduit: error: invalid host IP '${host_ip}' in '$1'" >&2
+            return 1
+        fi
     else
         echo "conduit: error: invalid port specification '${spec}'" >&2
         return 1

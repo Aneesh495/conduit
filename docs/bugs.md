@@ -103,3 +103,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `-p 08:80` printed `value too great for base` and still returned success with host port `08`; `18446744073709551696:80` wrapped round in bash arithmetic and passed the range check; `8080:80/sctpx` was accepted.
 - **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
 - **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.
+
+### Bug 015: Invalid Port Specs and Host IPs Were Silently Ignored
+
+- **Category**: Networking / CLI parsing
+- **Reproduction Test**: `tests/regression/test_bug_015_port_host_ip_validation.sh`
+- **Symptom**: `conduit run -d -p notaport image` and `conduit run -d -p abc:18081:80 image` exited 0. The invalid port published nothing, and the invalid host IP left the proxy failing to bind in the background.
+- **Root Cause**: `cmd_run` read `parse_port_binding` through a process substitution, which discards its exit status, and the three-part form never validated the host IP.
+- **Fix**: `cmd_run` calls `parse_port_binding` directly and stops when it fails. `conduit::is_ipv4` checks the host IP is a dotted quad with octets 0-255, and the parser rejects anything else.
