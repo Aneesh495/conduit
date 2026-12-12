@@ -103,3 +103,11 @@ This document catalogs non-trivial system bugs discovered during the development
 - **Symptom**: `-p 08:80` printed `value too great for base` and still returned success with host port `08`; `18446744073709551696:80` wrapped round in bash arithmetic and passed the range check; `8080:80/sctpx` was accepted.
 - **Root Cause**: The range check used raw strings in `(( ))`, where leading zeros mean octal and large values overflow, and the protocol suffix was never checked.
 - **Fix**: Ports longer than five digits are rejected and the rest are converted with `10#` before the range check (so the output is canonical). The protocol must be `tcp` or `udp` and is lowercased.
+
+### Bug 014: The Read-Only Mount Option Was Ignored
+
+- **Category**: Storage
+- **Reproduction Test**: `tests/regression/test_bug_014_readonly_mount_option.sh`
+- **Symptom**: `conduit run -d -v /srv/data:/data:ro image` mounted the volume writable. Writing `/data/marker.txt` inside the container changed `/srv/data/marker.txt` on the host.
+- **Root Cause**: `parse_mount_spec` reported the `ro` option, but `cmd_run` never used it and always populated the mount point with `cp -al`, which hardlinks the host files, so both paths share one inode.
+- **Fix**: For a read-only mount the source is copied instead of hardlinked, and write permission is removed from the copy (`chmod -R -h a-w`). Writable mounts keep the hardlink behaviour. A failed copy stops the run.
