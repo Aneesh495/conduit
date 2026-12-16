@@ -8,8 +8,18 @@ source "${_TEST_DIR}/../test_helper.sh"
 
 conduit::import "orchestrator/dag"
 
+dag_without_python() (
+    command() {
+        if [[ "$1" == "-v" && "$2" == "python3" ]]; then
+            return 1
+        fi
+        builtin command "$@"
+    }
+    conduit::dag_toposort "$1"
+)
+
 run_tests() {
-    test_plan 4
+    test_plan 6
 
     # Linear dependency graph: frontend depends on backend, backend depends on db
     local linear_graph="frontend:backend backend:db db:"
@@ -29,6 +39,18 @@ run_tests() {
     # Cyclic dependency detection: a depends on b, b depends on a
     local cyclic_graph="a:b b:a"
     assert_false "conduit::dag_toposort '${cyclic_graph}'" "dag_toposort detects two-node cycle and returns error"
+
+    local fallback_sorted fallback_status=0
+    fallback_sorted="$(dag_without_python "front:api api:db db:")" || fallback_status=$?
+    assert_eq "${fallback_status}:${fallback_sorted}" "0:db api front" "Bash fallback returns a space-separated chain"
+
+    fallback_status=0
+    fallback_sorted="$(dag_without_python "left:root right:root root:" 2>/dev/null)" || fallback_status=$?
+    if [[ "${fallback_status}" == 0 && ( "${fallback_sorted}" == "root left right" || "${fallback_sorted}" == "root right left" ) ]]; then
+        test_ok "Bash fallback visits both successors of a shared dependency"
+    else
+        test_fail "Bash fallback visits both successors of a shared dependency" "exit ${fallback_status}, order '${fallback_sorted}'"
+    fi
 
     test_summary
 }
