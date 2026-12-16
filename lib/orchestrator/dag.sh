@@ -75,9 +75,10 @@ print(' '.join(order))
         known_nodes["${node}"]=1
         in_deg["${node}"]=0
 
-        local IFS=','
+        local -a dep_names=()
+        IFS=',' read -r -a dep_names <<< "${deps}"
         local d
-        for d in ${deps}; do
+        for d in "${dep_names[@]}"; do
             [[ -z "${d}" ]] && continue
             known_nodes["${d}"]=1
             adj["${d}"]+="${node} "
