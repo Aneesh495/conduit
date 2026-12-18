@@ -16,7 +16,8 @@ conduit::import "core/logging"
 # Arguments:
 #   $1 - Dependency list in format: "NODE:DEP1,DEP2 NODE2:DEP1 NODE3:"
 # Output:
-#   Space-separated list of nodes in valid execution order on stdout
+#   Space-separated list of nodes in valid execution order on stdout.
+#   Ready nodes start in first-seen order; edges enqueue successors in input order.
 # ------------------------------------------------------------------------------
 conduit::dag_toposort() {
     local raw_graph="$1"
@@ -29,17 +30,17 @@ from collections import defaultdict, deque
 graph_str = sys.argv[1]
 adj = defaultdict(list)
 in_degree = defaultdict(int)
-all_nodes = set()
+all_nodes = {}
 
 for item in graph_str.split():
     if not item:
         continue
     parts = item.split(':', 1)
     node = parts[0]
-    all_nodes.add(node)
+    all_nodes.setdefault(node, None)
     deps = [d.strip() for d in parts[1].split(',') if d.strip()]
     for d in deps:
-        all_nodes.add(d)
+        all_nodes.setdefault(d, None)
         adj[d].append(node)
         in_degree[node] += 1
 
@@ -67,12 +68,16 @@ print(' '.join(order))
     declare -A in_deg
     declare -A adj
     declare -A known_nodes
+    local -a node_order=()
 
     local entry
     for entry in ${raw_graph}; do
         local node="${entry%%:*}"
         local deps="${entry#*:}"
-        known_nodes["${node}"]=1
+        if [[ ! -v known_nodes["${node}"] ]]; then
+            known_nodes["${node}"]=1
+            node_order+=("${node}")
+        fi
         in_deg["${node}"]=0
 
         local -a dep_names=()
@@ -80,7 +85,10 @@ print(' '.join(order))
         local d
         for d in "${dep_names[@]}"; do
             [[ -z "${d}" ]] && continue
-            known_nodes["${d}"]=1
+            if [[ ! -v known_nodes["${d}"] ]]; then
+                known_nodes["${d}"]=1
+                node_order+=("${d}")
+            fi
             adj["${d}"]+="${node} "
             in_deg["${node}"]=$(( ${in_deg[${node}]:-0} + 1 ))
         done
@@ -88,7 +96,7 @@ print(' '.join(order))
 
     # Find nodes with in-degree 0
     local -a queue=()
-    for n in "${!known_nodes[@]}"; do
+    for n in "${node_order[@]}"; do
         if (( in_deg[${n}] == 0 )); then
             queue+=("${n}")
         fi

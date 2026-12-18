@@ -19,7 +19,7 @@ dag_without_python() (
 )
 
 run_tests() {
-    test_plan 6
+    test_plan 8
 
     # Linear dependency graph: frontend depends on backend, backend depends on db
     local linear_graph="frontend:backend backend:db db:"
@@ -51,6 +51,13 @@ run_tests() {
     else
         test_fail "Bash fallback visits both successors of a shared dependency" "exit ${fallback_status}, order '${fallback_sorted}'"
     fi
+
+    local ties="front:api other: auxiliary: api:"
+    local order_one order_two
+    order_one="$(PYTHONHASHSEED=1 conduit::dag_toposort "${ties}")"
+    order_two="$(PYTHONHASHSEED=2 conduit::dag_toposort "${ties}")"
+    assert_eq "${order_one}|${order_two}" "api other auxiliary front|api other auxiliary front" "DAG tie breaks are stable across Python hash seeds"
+    assert_eq "$(dag_without_python "${ties}")" "api other auxiliary front" "Bash fallback uses the same first-seen order for DAG ties"
 
     test_summary
 }
