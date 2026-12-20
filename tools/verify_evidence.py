@@ -63,6 +63,14 @@ def verify_images(image_dir: str) -> bool:
     return valid == len(manifest_files)
 
 def main():
+    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
+        print("Usage: python3 tools/verify_evidence.py")
+        print("Audit the Conduit state root named by CONDUIT_STATE_DIR, or ~/.conduit.")
+        sys.exit(0)
+    if len(sys.argv) > 1:
+        print(f"verify_evidence: unexpected argument: {sys.argv[1]}", file=sys.stderr)
+        print("Usage: python3 tools/verify_evidence.py", file=sys.stderr)
+        sys.exit(2)
     state_dir = os.environ.get("CONDUIT_STATE_DIR", os.path.expanduser("~/.conduit"))
     print(f"[*] Auditing Conduit state root: {state_dir}")
 
