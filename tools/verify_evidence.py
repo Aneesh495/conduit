@@ -53,8 +53,10 @@ def verify_images(image_dir: str) -> bool:
         with open(path, "r") as f:
             try:
                 data = json.load(f)
-                assert data.get("schemaVersion") == 2
-                assert "layers" in data
+                if not isinstance(data, dict) or data.get("schemaVersion") != 2:
+                    raise ValueError("expected schemaVersion 2")
+                if "layers" not in data:
+                    raise ValueError("missing layers")
                 valid += 1
             except Exception as e:
                 print(f"[FAIL] Invalid manifest {fname}: {e}")
